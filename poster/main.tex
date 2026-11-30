@@ -1,0 +1,314 @@
+% Poster for "Reinforcement Learning for Flow-Map Language Models" (10-703, Fall 2026)
+% 48in (W) x 36in (H) landscape: the smallest ICML main-conference size, and it fits the
+% SCS printer's 36in roll. SCS prints at exact PDF size (no scaling) and needs >= 0.5in
+% clear margin on all four sides. Compile here: texcompile -f main --no_bib
+\RequirePackage{fix-cm}
+\documentclass{article}
+\usepackage[paperwidth=48in,paperheight=36in,margin=0.8in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[scaled=0.95]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{amsmath,amssymb,booktabs,graphicx,array,enumitem}
+\usepackage[table]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage[most]{tcolorbox}
+\graphicspath{{figures/}}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+
+% ---- colours ----
+\definecolor{accent}{HTML}{C41230} % CMU red
+\definecolor{ink}{HTML}{1F2328}
+\definecolor{muted}{HTML}{5B636B}
+\definecolor{fm}{HTML}{1F77B4}     % flow map (as in the learning-curve figure)
+\definecolor{op}{HTML}{E8710A}     % one-pass transformer
+\definecolor{ar}{HTML}{6B6B6B}     % left-to-right transformer
+\color{ink}
+
+% ---- type sizes ----
+\newcommand{\body}{\fontsize{30}{38}\selectfont}
+\newcommand{\smaller}{\fontsize{25}{31}\selectfont}
+\renewcommand{\tiny}{\fontsize{21}{26}\selectfont}
+\newcommand{\head}{\fontsize{42}{48}\selectfont\bfseries}
+
+\setlist[itemize]{leftmargin=1.1em,itemsep=0.28em,topsep=0.3em,parsep=0pt,
+  label=\textcolor{accent}{\textbullet}}
+
+% ---- section heading ----
+\newcommand{\blk}[1]{{\head\color{accent}#1}\par\vspace{0.12in}%
+  {\color{accent}\hrule height 3pt}\vspace{0.28in}}
+
+% ---- highlighted box ----
+\newtcolorbox{callout}{enhanced,colback=accent!6,colframe=accent,boxrule=0pt,
+  leftrule=10pt,arc=0pt,left=0.35in,right=0.3in,top=0.25in,bottom=0.25in}
+
+% ---- stat tile: \stat{colour}{label}{before}{after}{note} ----
+\newcommand{\stat}[5]{%
+  \begin{tcolorbox}[enhanced,colback=#1!8,colframe=#1,boxrule=0pt,toprule=8pt,arc=0pt,
+      left=0.1in,right=0.1in,top=0.18in,bottom=0.18in,halign=center,
+      width=\linewidth,equal height group=stat]
+    {\smaller\bfseries\color{#1}#2}\\[0.12in]
+    {\fontsize{25}{30}\selectfont\color{muted}#3\,\% $\rightarrow$}
+    {\fontsize{50}{54}\selectfont\bfseries\color{#1}#4\,\%}\\[0.08in]
+    {\tiny\color{muted}#5}
+  \end{tcolorbox}}
+
+% Reserved space for a result that is not in yet: \placeholder{height}{what goes here}.
+% Replace the whole \placeholder{...}{...} with the figure/table once the experiment is done.
+\newcommand{\placeholder}[2]{%
+  \begin{tcolorbox}[enhanced,colback=accent!3,colframe=accent!55,boxrule=1.5pt,arc=0pt,
+      borderline={1.5pt}{0pt}{accent!55,dashed},boxrule=0pt,
+      height=#1,valign=center,halign=center,left=0.3in,right=0.3in]
+    {\smaller\itshape\color{accent!75}#2}
+  \end{tcolorbox}}
+
+\newlength{\colw}\setlength{\colw}{14.75in}
+\newlength{\colh}\setlength{\colh}{29.2in}
+
+\begin{document}
+\body
+
+% ================= header =================
+\begin{tcolorbox}[enhanced,colback=accent,colframe=accent,arc=0pt,boxrule=0pt,
+    left=0.6in,right=0.6in,top=0.42in,bottom=0.42in]
+  \color{white}
+  \begin{minipage}[c]{0.74\linewidth}
+    {\fontsize{92}{104}\selectfont\bfseries Reinforcement Learning for\\[0.05in] Flow-Map Language Models}
+  \end{minipage}\hfill
+  \begin{minipage}[c]{0.25\linewidth}\raggedleft
+    {\fontsize{40}{50}\selectfont\bfseries Martin Drieux\par Karan Bania\par Soham Dasgupta\par}\vspace{0.2in}
+    {\fontsize{27}{34}\selectfont Carnegie Mellon University\\ 10-703 Deep RL, Fall 2026}
+  \end{minipage}
+\end{tcolorbox}
+\vspace{0.35in}
+
+% ================= column 1 =================
+\begin{minipage}[t][\colh][t]{\colw}\vspace{0pt}
+  \begin{callout}
+    {\fontsize{36}{45}\selectfont\bfseries Can RL with a checkable reward improve a language model
+    that has no token-by-token likelihood?}\\[0.2in]
+    On $9\times 9$ Sudoku, RL raises a 7.5M-parameter flow map from
+    \textbf{85.8\,\%} to \textbf{95.0\,\%} of unseen puzzles solved.
+    The same RL does not help transformers of the same size.
+  \end{callout}
+  \vfill
+
+  \blk{Flow-map language models}
+  \begin{itemize}
+    \item A flow-map language model [2] writes all $L$ tokens of an answer \textbf{at once},
+      in a few parallel network calls.
+    \item It starts from Gaussian noise $z \in \mathbb{R}^{L\times V}$ ($V$: vocabulary size)
+      and moves it toward one-hot token vectors. Every call can revise every position.
+    \item Fast and not sequential, but there is \textbf{no token-by-token likelihood},
+      which standard RL for language models relies on.
+  \end{itemize}
+  \vfill
+
+  \blk{Method: the whole answer is one action}
+  \begin{center}
+  \begin{tikzpicture}[
+      font=\smaller, >={Stealth[length=14pt,width=12pt]}, line width=2.4pt,
+      box/.style={draw=#1,fill=#1!10,rounded corners=6pt,minimum height=1.45in,
+                  align=center,inner xsep=0.16in},
+      box/.default=ink]
+    \node[box=muted] (z) {noise\\$z\in\mathbb{R}^{L\times V}$};
+    \node[box=fm,right=0.78in of z,minimum width=2.6in] (net) {\textbf{flow map}\\$K$ network calls};
+    \node[box=fm,right=0.78in of net] (p) {$p_{\theta,i}$\\per position};
+    \node[box=accent,right=0.78in of p] (y) {sample\\answer $y$};
+    \node[box=accent,right=0.78in of y] (r) {checker\\$R(c,y)$};
+    \draw[->] (z) -- (net); \draw[->] (net) -- (p); \draw[->] (p) -- (y); \draw[->] (y) -- (r);
+    \node[above=0.5in of net,font=\smaller] (c) {prompt $c$};
+    \draw[->] (c) -- (net);
+    \draw[->,accent,dashed] (r.south) -- ++(0,-0.6in) -| (net.south)
+      node[pos=0.25,below=0.06in,font=\smaller,text=accent]
+      {REINFORCE gradient, backpropagated through all $K$ calls};
+  \end{tikzpicture}
+  \end{center}
+  \vspace{0.1in}
+  \begin{itemize}
+    \item After the last call the model gives a distribution $p_{\theta,i}$ over the
+      vocabulary at each position $i$. We sample every position independently:
+  \end{itemize}
+  \vspace{-0.1in}
+  \[
+    \log \pi_\theta(y \mid z, c) \;=\; \sum_{i=1}^{L} \log p_{\theta,i}(y_i \mid z, c),
+    \qquad
+    \nabla_\theta J \;=\; \mathbb{E}\big[\,R(c,y)\,\nabla_\theta \log \pi_\theta(y \mid z, c)\,\big].
+  \]
+  \begin{itemize}
+    \item \textbf{Reward:} 1 if the answer is entirely correct, 0 otherwise.
+    \item \textbf{Baseline:} 16 sampled answers per prompt; each uses the average reward
+      of the other 15.
+    \item \textbf{Zero noise:} for tasks with one correct answer we start from $z=0$,
+      in training and at test (93\,\% vs.\ 84\,\% from random noise on Sudoku).
+      The only randomness left is the sampling of each position.
+  \end{itemize}
+  \vfill
+
+  \blk{Setup and baselines}
+  \begin{itemize}
+    \item \textbf{Models:} 7.5M parameters (width 256, 6 blocks). Flow maps are
+      pretrained from data with the loss of [2].
+    \item \textbf{RL:} 5,000 steps; the flow map uses 4 network calls per answer.
+    \item \textbf{Evaluation:} prompts never seen in training; the most likely answer must be
+      entirely correct. Flow map: 32 calls from $z=0$.
+    \item {\color{op}\textbf{One-pass transformer:}} the flow map's own network, trained to
+      output the answer in a single call. It isolates the effect of flow-map training.
+    \item {\color{ar}\textbf{Left-to-right transformer:}} greedy decoding and beam search
+      with 8 beams.
+  \end{itemize}
+\end{minipage}\hfill
+% ================= column 2 =================
+\begin{minipage}[t][\colh][t]{\colw}\vspace{0pt}
+  \blk{Sudoku: one correct answer}
+  Fill a $9\times 9$ grid with a unique solution and 22--51 given digits. The given digits are
+  fixed and the puzzle is also an input, as in [1]. Test: 2,000 puzzles from solution grids
+  never seen in training.
+
+  \vspace{0.3in}
+  \begin{minipage}[t]{0.32\linewidth}
+    \stat{fm}{Flow map}{85.8}{95.0}{RL helps: +9.2 points}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.32\linewidth}
+    \stat{op}{One-pass transformer}{60.5}{59.1}{same network, no gain}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.32\linewidth}
+    \stat{ar}{Left-to-right, 8 beams}{52.8}{40.0}{gets worse}
+  \end{minipage}
+
+  \vspace{0.3in}
+  \begin{center}
+  \smaller
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabular}{@{}l c c c c@{}}
+    \toprule
+    \textbf{Test puzzles solved (\%)} & Size & Before RL & After RL & Extra pretraining \\
+    \midrule
+    {\color{fm}\textbf{Flow map}} & 7.5M & 85.8 & \textbf{95.0} & 88.2 \\
+    {\color{op}\textbf{One-pass transformer}} & 7.5M & 60.5 & 59.1 & -- \\
+    {\color{ar}\textbf{Left-to-right}}, greedy / 8 beams & 7.5M & 38.4 / 52.8 & 34.6 / 40.0 & -- \\
+    {\color{fm}\textbf{Flow map}} & 22M & 95.5 & \textbf{97.8} & 96.0 \\
+    \bottomrule
+  \end{tabular}\\[0.12in]
+  \parbox{0.97\linewidth}{\tiny\color{muted} 7.5M models share one pretraining budget (50k steps);
+    22M flow map: 100k steps. Averages over 2--3 seeds (1 seed for left-to-right).
+    Extra pretraining: 5,000 more pretraining steps on the same puzzles.}
+  \end{center}
+
+  \vspace{0.15in}
+  \begin{center}
+    \includegraphics[trim=160 538 150 80,clip,width=0.86\linewidth]{midway_page3.pdf}\\[0.05in]
+    \parbox{0.9\linewidth}{\centering\tiny\color{muted} Held-out puzzles solved during RL
+      (1,000 puzzles, 7.5M models, same pretraining). Shading: range over seeds.}
+  \end{center}
+
+  \begin{itemize}
+    \item \textbf{RL beats extra pretraining.} +9 points at 7.5M. At 22M it halves the
+      remaining errors (95.5 $\rightarrow$ 97.8\,\%); extra pretraining reaches only 96.0\,\%.
+    \item \textbf{The same RL does not help the baselines.} The one-pass transformer stays
+      near 60\,\% at every learning rate from $10^{-5}$ to $3\cdot 10^{-4}$, although about
+      19\,\% of its sampled answers are correct.
+    \item \textbf{Decoding matters.} Beam search adds 14 points to the left-to-right
+      transformer: compare models with the same decoding, or each with its best.
+  \end{itemize}
+  \vfill
+
+  \blk{Countdown: several correct answers}
+  Combine four numbers (1--99) with $+,-,\times,\div$, each used exactly once, to reach a
+  target up to 999. \ {\color{muted}Example: 2, 5, 10, 25 $\rightarrow$ 105:\ \ $(25-10)\times(5+2)$.}
+
+  \vspace{0.25in}
+  \begin{center}
+  \smaller
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabular}{@{}l c c@{}}
+    \toprule
+     & RL gain (from 19\,\%) & Distinct correct answers per question \\
+    \midrule
+    {\color{fm}\textbf{Flow map}} & +10 points & \textbf{4.4--4.5 (kept)} \\
+    {\color{ar}\textbf{Left-to-right transformer}} & +12 points & 4.6 $\rightarrow$ 1.6 (collapses) \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+  \vspace{0.1in}
+  \begin{itemize}
+    \item RL gains are similar, but \textbf{only the flow map keeps a variety of correct answers}.
+  \end{itemize}
+\end{minipage}\hfill
+% ================= column 3 =================
+% Blocks with a \placeholder are the experiments listed under "Updated Plan and Next Steps"
+% in the midway report. Heights are reserved so the layout does not move when they land.
+\begin{minipage}[t][\colh][t]{\colw}\vspace{0pt}
+  % PENDING (midway plan, "this week"): flow map pretrained 200k steps, 3 seeds, then RL;
+  % test accuracy with the checkpoint chosen on validation.
+  \blk{Sudoku-Extreme: a published benchmark}
+  Hard puzzles [3]. As in [1]: 1,000 training puzzles per seed, 1,000 validation and
+  1,000 test puzzles.
+
+  \vspace{0.2in}
+  \begin{minipage}[c]{0.47\linewidth}
+    \smaller
+    \renewcommand{\arraystretch}{1.25}
+    \begin{tabular}{@{}l r@{}}
+      \toprule
+      \textbf{Test solved (\%)} & \\
+      \midrule
+      Flow-map language model [1] & 1.0 \\
+      Plain flow model [1] & 13.1 \\
+      TRM [1] & 84.1 \\
+      Flow reasoning model [1] & 99.5 \\
+      \midrule
+      {\color{fm}\textbf{Ours}}, before RL & -- \\ % TODO
+      {\color{fm}\textbf{Ours}}, after RL & -- \\  % TODO
+      \bottomrule
+    \end{tabular}
+  \end{minipage}\hfill
+  \begin{minipage}[c]{0.5\linewidth}
+    \placeholder{4.6in}{Sudoku-Extreme: held-out puzzles solved during RL (3 seeds)}
+  \end{minipage}
+  \vfill
+
+  % PENDING (midway plan, "next week"): flow-map RL with a single network call, to separate
+  % the effect of flow-map training from that of several calls.
+  \blk{Ablation: RL with a single network call}
+  Is the gain from flow-map training, or from refining the answer over several calls?
+
+  \vspace{0.15in}
+  \placeholder{3.3in}{1 call vs.\ 4 calls: Sudoku solved before / after RL}
+  \vfill
+
+  % PENDING (midway plan, "next week"): more seeds, and a learning-rate check for the
+  % left-to-right transformer. If this becomes extra rows in the Sudoku table in column 2,
+  % delete this block.
+  \blk{Robustness: seeds and learning rate}
+  \placeholder{2.5in}{Left-to-right transformer after RL vs.\ learning rate; seed ranges}
+  \vfill
+
+  % PENDING, only if needed (midway "risk"): reward per correct cell on Sudoku-Extreme,
+  % if the all-or-nothing reward gives too little signal. Delete if not run.
+  \blk{Reward per correct cell}
+  \placeholder{2.1in}{All-or-nothing vs.\ per-cell reward on Sudoku-Extreme}
+  \vfill
+
+  \begin{callout}
+    {\head\color{accent}Takeaways}\par\vspace{0.05in}
+    \begin{itemize}
+      \item RL works for flow-map language models \textbf{without a sequence likelihood}:
+        sample each position from the final distribution, backpropagate through all calls.
+      \item On Sudoku, RL improves the flow map \textbf{far more than extra pretraining};
+        the same RL does not improve transformers of the same size.
+      \item On Countdown, gains are similar, but \textbf{only the flow map keeps a variety}
+        of correct answers.
+    \end{itemize}
+  \end{callout}
+  \vfill
+
+  {\tiny\color{muted}
+  [1] Helbling et al. Flow reasoning models: turning flows into efficient recurrent reasoners. arXiv:2606.29150, 2026.\par
+  [2] Lee et al. Flow map language models: one-step language modeling via continuous denoising. arXiv:2602.16813, 2026.\par
+  [3] Wang et al. Hierarchical reasoning model. arXiv:2506.21734, 2025.\\[0.08in]
+  Code: github.com/martindrieux/RL-for-discrete-flow-map}
+\end{minipage}
+
+\end{document}
