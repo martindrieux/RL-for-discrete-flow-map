@@ -94,7 +94,7 @@ Sudoku, 7.5M parameters, all models pretrained 50k steps, RL with the same setti
 
 **Read with care.** The transformers start much lower on hard puzzles (5% and 3% of puzzles with 50 or more blanks, against 54% for the flow map), so they see few right answers to learn from. The flow map also uses 4 calls in training and 32 in testing.
 
-**With one call on both sides** the flow map starts below the transformer (48.4 against 60.5). RL brings it to 57.8, so it gains 9.4 points while the transformer gains nothing, but it stays below the transformer (60.5 before RL, 59.1 after). So with one call the flow map is not the better model, and RL does not make it one. The gain from RL is about the same size with 1 call (+9.4 at 1 call) and with 4 calls (+9.6 at 4 calls, +9.2 at 32 calls), so several calls are what give the flow map its high solve rate, not the RL gain. One seed at one learning rate for the 1-call run. Whether a transformer that starts as strong as the flow map would gain is not tested.
+With one call on both sides the flow map is not better than the transformer. See 2.7.
 
 ### 2.5 When several answers are right
 
@@ -119,15 +119,38 @@ The transformer gains a bit more accuracy (+13 against +10, and +12 against +9 p
 
 Answers are the most likely digit at each position. One seed each. RL here uses a reward per digit, which needs the true digits. The lesson: **while pretraining is still improving and solved examples are free, RL loses.**
 
+### 2.7 RL with a single call, and what each part contributes
+
+Sudoku, 7.5M flow map, start = 50k pretraining steps. All rows below "Start" begin from that same model. Solve rate on all puzzles, by number of calls used for scoring. RL with 1 call is one seed; RL with 4 calls is the mean of 3. Compute is counted in pretraining steps (A.2).
+
+| | Extra compute | 1 call | 2 | 4 | 8 | 16 | 32 | 64 |
+|---|---|---|---|---|---|---|---|---|
+| Start | 0 | 48.4 | 75.2 | 82.6 | 84.9 | 85.5 | 85.8 | 86.0 |
+| More pretraining | 5,000 | 51.7 | 76.8 | 85.1 | 87.4 | 88.1 | 88.2 | 88.1 |
+| **RL with 1 call** | 5,000 | **57.8** | 76.7 | 82.4 | 84.3 | 85.0 | 85.9 | 86.2 |
+| More pretraining | 20,000 | 53.6 | 77.3 | 85.1 | 88.0 | 89.1 | 89.4 | 89.8 |
+| **RL with 4 calls** | 20,000 | 51.9 | 77.0 | **92.2** | **94.4** | **94.8** | **95.0** | **95.1** |
+
+The first pretraining row uses the same puzzles (45 or more blanks) and learning rate (3e-5) as RL. The second is the 70k-step checkpoint of the original pretraining (all puzzles, learning rate 3e-4).
+
+1. **RL beats equal-compute pretraining at the number of calls it was trained with.** With 1 call: 57.8 against 51.7 (+6.0). With 4 calls: 92.2 against 85.1 (+7.1). Against the start, the gains are +9.3 and +9.6.
+2. **The gain from 4 calls carries over to more calls, the gain from 1 call does not.** RL with 4 calls is still ahead at 32 calls (95.0 against 89.4). RL with 1 call is level with equal-compute pretraining at 2 calls (76.7 against 76.8) and **behind it from 4 calls on** (82.4 against 85.1 at 4, 85.9 against 88.2 at 32).
+3. **RL does not help with fewer calls than in training.** RL with 4 calls is below equal-compute pretraining at 1 call (51.9 against 53.6) and level at 2 (77.0 against 77.3).
+4. **With one call, the flow map is not better than the plain transformer** (same network, one call, 50k steps): 48.4 against 60.5 before RL, and 57.8 against 59.1 after RL. RL narrows the gap but does not close it.
+5. **The high solve rate comes mostly from using several calls.** Without any RL, going from 1 to 32 calls takes the start from 48.4 to 85.8.
+6. **RL with 1 call improves early and then stops:** on 1,000 validation grids, 50.1 at the start, 59.5 after 500 of the 5,000 steps, and 59.5 at the end.
+
+**What this does not show.** Only 1 and 4 calls were tried in training, and RL with 1 call is one seed at one learning rate. We have no transformer trained for several calls, so the effect of flow-map training and of several calls is only partly separated. RL on a transformer that starts as strong as the flow map was not run.
+
 ---
 
 ## 3. What we can and cannot claim
 
 **We can claim**
 
-- RL also helps with a single call (Sudoku, one seed): 48.4 → 57.8, at the cost of 5,000 pretraining steps. More pretraining reaches 53.6 with 4 times that compute and 57.1 with 10 times (4.2).
+- RL also beats equal-compute pretraining with a single call, when scored with one call (Sudoku, one seed): 57.8 against 51.7, start 48.4 (2.7).
 - RL from a 0/1 reward improves a discrete flow map more than equal-compute pretraining on two Sudoku benchmarks (Sudoku: 3 RL runs from one pretrained model; Sudoku-Extreme: 3 pretrained models).
-- The gain holds with more calls than used in training (train with 4, score with 32), and RL works from a correctness check alone (2.3). RL improves the number of calls it was trained with, and more calls, but not fewer (4.1, 4.2).
+- RL trained with 4 calls keeps its gain when scored with more calls (up to 64), but not with fewer (2.7, 4.1). RL trained with 1 call does not keep its gain when scored with more calls (2.7). RL works from a correctness check alone (2.3).
 - It keeps the variety of right answers, at similar accuracy, where the same RL makes a left-to-right transformer lose it.
 
 **We cannot claim**
@@ -139,7 +162,7 @@ Answers are the most likely digit at each position. One seed each. RL here uses 
 **Limits**
 
 - Settings were chosen while looking at validation and test scores. The final numbers are not from a fresh set.
-- Pretraining scores use averaged weights, RL scores use the raw weights.
+- Pretraining scores use averaged weights, RL scores use the raw weights. The pretraining controls were not tuned: one learning rate each.
 - The left-to-right and one-call transformers were not tuned as much as the flow map.
 
 **Not done**
@@ -166,9 +189,9 @@ RL was trained with 4 calls. It gains from 4 calls on. At 1 call nothing changes
 
 RL was trained with 4 calls (3 seeds) or with 1 call (1 seed, same start and settings). What the tables show:
 
-- RL with 4 calls gains about 9 points from 4 calls on, and little at 1 and 2 calls (48.4 → 51.9 and 75.2 → 77.0).
-- RL with 1 call gains 9.4 points at 1 call and 1.6 at 2 calls. It does nothing or slightly worse at 4 calls and more (82.6 → 82.4 at 4 calls, 85.8 → 85.9 at 32).
-- For puzzles with 50 or more blanks, RL with 1 call stays near zero at 1 call (0.2 → 2.3). One call is not enough for them.
+- The main comparison, with equal compute, is in 2.7. These tables add the 100k-step pretraining and the hardest puzzles.
+- For puzzles with 50 or more blanks, one call is not enough for any of these models (at most 2.5).
+- On those puzzles and with 32 calls, RL with 1 call (53.5) is no better than the start (54.2), while the same compute of pretraining reaches 61.8. RL with 4 calls reaches 82.1.
 
 <!-- CALLS_SUDOKU -->
 
@@ -177,7 +200,8 @@ All puzzles:
 | | 1 call | 2 calls | 4 calls | 8 calls | 16 calls | 32 calls | 64 calls |
 |---|---|---|---|---|---|---|---|
 | Start (50k pretraining steps) | 48.4 | 75.2 | 82.6 | 84.9 | 85.5 | 85.8 | 86.0 |
-| More pretraining, equal compute (70k) | 53.6 | 77.3 | 85.1 | 88.0 | 89.1 | 89.4 | 89.8 |
+| More pretraining, compute equal to RL with 1 call (55k) | 51.7 | 76.8 | 85.1 | 87.4 | 88.1 | 88.2 | 88.1 |
+| More pretraining, compute equal to RL with 4 calls (70k) | 53.6 | 77.3 | 85.1 | 88.0 | 89.1 | 89.4 | 89.8 |
 | More pretraining, 2.5 times the compute (100k) | 57.1 | 80.7 | 87.8 | 90.1 | 90.8 | 90.9 | 91.0 |
 | RL with 4 calls, mean of 3 seeds | 51.9 | 77.0 | 92.2 | 94.4 | 94.8 | 95.0 | 95.1 |
 | **RL with 1 call**, 1 seed | 57.8 | 76.7 | 82.4 | 84.3 | 85.0 | 85.9 | 86.2 |
@@ -187,7 +211,8 @@ Puzzles with 50 or more blanks:
 | | 1 call | 2 calls | 4 calls | 8 calls | 16 calls | 32 calls | 64 calls |
 |---|---|---|---|---|---|---|---|
 | Start (50k pretraining steps) | 0.2 | 24.4 | 44.5 | 51.1 | 53.5 | 54.2 | 54.6 |
-| More pretraining, equal compute (70k) | 1.0 | 29.1 | 50.9 | 59.6 | 62.3 | 63.6 | 65.0 |
+| More pretraining, compute equal to RL with 1 call (55k) | 0.4 | 27.1 | 50.3 | 58.2 | 61.0 | 61.8 | 61.4 |
+| More pretraining, compute equal to RL with 4 calls (70k) | 1.0 | 29.1 | 50.9 | 59.6 | 62.3 | 63.6 | 65.0 |
 | More pretraining, 2.5 times the compute (100k) | 2.5 | 38.0 | 57.5 | 65.0 | 67.9 | 68.4 | 68.8 |
 | RL with 4 calls, mean of 3 seeds | 1.1 | 26.8 | 72.4 | 80.1 | 81.6 | 82.1 | 82.6 |
 | **RL with 1 call**, 1 seed | 2.3 | 27.6 | 42.5 | 48.7 | 50.8 | 53.5 | 54.4 |
@@ -209,7 +234,7 @@ Puzzles with 50 or more blanks:
 - The flow map's input is the puzzle and a noisy answer. Given digits are fixed.
 - RL on Sudoku only uses training puzzles with 45 or more blanks.
 - Scoring starts from $z = 0$ and samples each position at $T = 0.1$, which is almost the most likely digit (average of 2 samples). It is the same for all flow maps and the one-call transformer.
-- The starting checkpoint is the one with the best validation score. RL runs keep their last step, fixed in advance.
+- Sudoku: the start is the 50k-step checkpoint of a 100k-step pretraining run, not chosen by score. Sudoku-Extreme: the start is the checkpoint with the best validation score. RL runs keep their last step, fixed in advance.
 - A solve rate measured on 2,000 or 1,000 puzzles has a standard error of about 0.5 to 1.5 points.
 
 ## A.2 Compute accounting
@@ -309,7 +334,7 @@ Our claim to be first is therefore not made. Our combination is RL from task rew
 |---|---|
 | Sudoku-Extreme, before RL | 23.3 (3 seeds) |
 | Sudoku-Extreme, after RL | 29.6 (3 seeds); equal-compute pretraining 22.7 |
-| 1 call vs 4 calls (solve rate at the same number of calls as in training) | 1 call: 48.4 → 57.8 (1 seed). 4 calls: 82.6 → 92.2 (3 seeds) |
+| 1 call vs 4 calls (solve rate at the same number of calls as in training) | 1 call: 48.4 → 57.8, equal-compute pretraining 51.7 (1 seed). 4 calls: 82.6 → 92.2, equal-compute pretraining 85.1 (3 seeds) |
 | Left-to-right transformer, learning rate | best of 8 beams 40.0 (3e-5), 43.2 (1e-5), 44.9 (3e-6); start 52.8 |
 | Reward per correct cell | not run. The related reward (share of cells breaking no rule) is worse than the 0/1 reward: 13.0 against 28.2 |
 | Extra pretraining in the Sudoku table | 88.2 is at the same number of steps. At equal compute it is **89.4** |
