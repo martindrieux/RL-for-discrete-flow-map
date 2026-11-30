@@ -156,8 +156,8 @@ RL was trained with 4 calls. It gains from 4 calls on. At 1 call nothing changes
 | | 1 call | 2 calls | 4 calls | 8 calls | 16 calls | 32 calls | 64 calls |
 |---|---|---|---|---|---|---|---|
 | Start | 2.5 | 6.6 | 16.0 | 20.4 | 22.8 | 23.3 | 23.6 |
-| More pretraining, equal compute | 2.5 | pending | 16.6 | 20.3 | 22.3 | 22.7 | pending |
-| **RL, 5,000 steps with 4 calls** | 2.5 | 4.6 | 22.3 | 27.8 | 29.1 | 29.6 | 30.0 |
+| More pretraining, equal compute | 2.5 | 7.4 | 16.6 | 20.3 | 22.4 | 22.7 | 23.0 |
+| **RL, 5,000 steps with 4 calls** | 2.5 | 4.6 | 22.4 | 27.8 | 29.1 | 29.6 | 30.0 |
 
 ### 4.2 Sudoku, 7.5M flow map
 
@@ -170,8 +170,8 @@ All puzzles:
 | | 1 call | 2 calls | 4 calls | 8 calls | 16 calls | 32 calls | 64 calls |
 |---|---|---|---|---|---|---|---|
 | Start (50k pretraining steps) | 48.4 | 75.2 | 82.6 | 84.9 | 85.5 | 85.8 | 86.0 |
-| More pretraining, equal compute (70k) | 53.5 | 77.3 | 85.1 | 88.0 | 89.0 | 89.4 | 89.8 |
-| More pretraining, 2.5 times the compute (100k) | 57.1 | 80.7 | 87.8 | 90.1 | 90.8 | pending | pending |
+| More pretraining, equal compute (70k) | 53.6 | 77.3 | 85.1 | 88.0 | 89.1 | 89.4 | 89.8 |
+| More pretraining, 2.5 times the compute (100k) | 57.1 | 80.7 | 87.8 | 90.1 | 90.8 | 90.9 | pending |
 | RL with 4 calls, mean of 3 seeds | pending | pending | pending | pending | pending | pending | pending |
 | **RL with 1 call**, 1 seed | pending | pending | pending | pending | pending | pending | pending |
 
@@ -181,7 +181,7 @@ Puzzles with 50 or more blanks:
 |---|---|---|---|---|---|---|---|
 | Start (50k pretraining steps) | 0.2 | 24.4 | 44.5 | 51.1 | 53.5 | 54.2 | 54.6 |
 | More pretraining, equal compute (70k) | 1.0 | 29.1 | 50.9 | 59.6 | 62.3 | 63.6 | 65.0 |
-| More pretraining, 2.5 times the compute (100k) | 2.5 | 38.0 | 57.5 | 65.0 | 67.9 | pending | pending |
+| More pretraining, 2.5 times the compute (100k) | 2.5 | 38.0 | 57.5 | 65.0 | 67.9 | 68.4 | pending |
 | RL with 4 calls, mean of 3 seeds | pending | pending | pending | pending | pending | pending | pending |
 | **RL with 1 call**, 1 seed | pending | pending | pending | pending | pending | pending | pending |
 
