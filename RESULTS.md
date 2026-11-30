@@ -30,7 +30,7 @@ the gradient is exactly
 
 $$\nabla J = \mathbb{E}\big[(R(y) - b)\, \nabla_\theta \log \pi_\theta(y \mid z, c)\big].$$
 
-We never need $\pi(y \mid c)$. Here $R(y) = 1$ if the whole answer is right and $0$ otherwise, and $b$ is the average reward of the other answers to the same puzzle. The gradient goes through all $K$ calls. This is a standard identity applied to the flow map's last step (see A.7).
+We never need $\pi(y \mid c)$. Here $R(y) = 1$ if the whole answer is right and $0$ otherwise, and $b$ is the average reward of the other answers to the same puzzle. The gradient goes through all $K$ calls. This is a standard identity applied to the flow map's last step (see A.7). One RL step is written out in A.9.
 
 ---
 
@@ -140,6 +140,8 @@ The first pretraining row uses the same puzzles (45 or more blanks) and learning
 5. **The high solve rate comes mostly from using several calls.** Without any RL, going from 1 to 32 calls takes the start from 48.4 to 85.8.
 6. **RL with 1 call improves early and then stops:** on 1,000 validation grids, 50.1 at the start, 59.5 after 500 of the 5,000 steps, and 59.5 at the end.
 
+**Compute.** The compute of RL is counted as the code runs it (A.2). Without repeated calls it would be 16 times lower, so pretraining received more compute than RL needs in every row. This makes RL's advantages larger at equal needed compute. It cannot turn the last part of point 2 around: from 4 calls on, RL with 1 call is no better than the start itself (82.4 against 82.6 at 4 calls, 85.9 against 85.8 at 32).
+
 **What this does not show.** Only 1 and 4 calls were tried in training, and RL with 1 call is one seed at one learning rate. We have no transformer trained for several calls, so the effect of flow-map training and of several calls is only partly separated. RL on a transformer that starts as strong as the flow map was not run.
 
 ---
@@ -245,6 +247,7 @@ Cost in forward passes of the network: one forward pass costs 1, and forward + b
 - RL step, $N$ answers, $K$ calls: sampling costs $NK$ and the gradient costs $3NK$, so $4NK$.
 - Sudoku: $N = 256$, $K = 4$ gives 4,096 passes; a pretraining step with $B = 256$ costs 1,024. So 5,000 RL steps equal 20,000 pretraining steps.
 - Sudoku-Extreme: $B = 128$ costs 512, so 5,000 RL steps equal 40,000 pretraining steps.
+- **Repeated calls.** On Sudoku and Sudoku-Extreme, $z = 0$ and the network has no dropout, so the 16 answers to one puzzle use identical calls. Only the 16 distinct puzzles need them: $16 \cdot 4 \cdot 4 = 256$ passes per step instead of 4,096, which is 16 times fewer. We checked this by running the code: the 16 copies give the same logits (difference exactly 0), and the update from the distinct puzzles alone has the same gradient (relative difference 2e-6). The numbers above count the code as written, so pretraining received 16 times the compute that RL really needs. **The comparisons with more pretraining are therefore conservative for RL.** This does not apply to the target-number task, where each answer has its own random $z$.
 - We continue pretraining for this many steps. On Sudoku this is the 70k-step checkpoint of the same pretraining run. On Sudoku-Extreme we keep the best of the 10k, 20k, 30k and 40k-step checkpoints on validation, which can only help pretraining.
 
 ## A.3 Published numbers on Sudoku-Extreme
@@ -281,7 +284,7 @@ RL on Sudoku-Extreme using 1,000,000 additional training puzzles **without solut
 
 - The pretraining start used 160k steps. The larger runs have no equal-compute pretraining control and use 1M extra puzzles, so they cannot be compared with 29.6 or with published numbers.
 - Test scores level off around 44 to 47 from 45,000 steps on.
-- At similar compute (140k to 160k pretraining steps), the 16-of-64 setting at 10,000 steps and the 512 × 2 setting at 5,000 steps give the same test score (35.7 and 34.9), so it is not established that spreading the answers helps.
+- At similar compute as run (140k to 160k pretraining steps), the 16-of-64 setting at 10,000 steps and the 512 × 2 setting at 5,000 steps give the same test score (35.7 and 34.9). Without repeated calls (A.2), one step of 16-of-64 needs $64 \cdot 4 + 16 \cdot 4 \cdot 3 = 448$ passes and one step of 512 × 2 needs $512 \cdot 4 \cdot 4 = 8{,}192$, about 18 times more. So it is not established that spreading the answers helps, and it may be much less efficient.
 - The same loss with a learning rate of 1e-4 is worse: 28.7 / 29.6 at 15,000 steps.
 - RL on puzzles from the 1M set without selecting the most informative ones is no better than RL on the 1,000 training puzzles (27.6 / 29.6 against 26.8 / 30.0 at 15,000 steps, one seed).
 - The scores come from one seed, and we looked at test scores throughout, so the best one is optimistic.
@@ -338,3 +341,34 @@ Our claim to be first is therefore not made. Our combination is RL from task rew
 | Left-to-right transformer, learning rate | best of 8 beams 40.0 (3e-5), 43.2 (1e-5), 44.9 (3e-6); start 52.8 |
 | Reward per correct cell | not run. The related reward (share of cells breaking no rule) is worse than the 0/1 reward: 13.0 against 28.2 |
 | Extra pretraining in the Sudoku table | 88.2 is at the same number of steps. At equal compute it is **89.4** |
+
+## A.9 One RL step with 4 calls, in detail (Sudoku)
+
+Puzzle $c$, $L = 81$ cells, $K = 4$ calls, network $\theta$. Each step:
+
+1. **Draw puzzles.** 16 training puzzles with 45 or more blanks, each with a random symmetry. Each puzzle is copied 16 times, so $N = 256$ answers.
+2. **Run the 4 calls, without randomness.** Start at $x_0 = 0$. The times are $t_k = t(k/4)$, with $t_0 = 0$ and $t_4 = 1$ ($t(\cdot)$ is the change of time used in pretraining). For $k = 0, 1, 2$:
+
+$$x_{k+1} = \frac{1 - t_{k+1}}{1 - t_k}\, x_k + \frac{t_{k+1} - t_k}{1 - t_k}\, \mathrm{softmax}\big(\ell_{t_k, t_{k+1}}(x_k, c)\big)$$
+
+   The 4th call gives the logits $\ell = \ell_{t_3, 1}(x_3, c)$. The given digits are fixed at every call.
+
+3. **Sample the answer, only here.** Each blank cell is drawn independently at temperature $T = 1$: $y_i \sim p_{\theta,i} = \mathrm{softmax}(\ell_i / T)$. The 16 copies of a puzzle differ only by this sampling.
+4. **Score.** $r_g = 1$ if the whole grid is right and $0$ otherwise, and $A_g = r_g - \frac{1}{15} \sum_{j \neq g} r_j$ over the other 15 answers to the same puzzle. If all 16 are right, or all wrong, then $A_g = 0$ and that puzzle gives no gradient.
+5. **Update.** Recompute the 4 calls with gradient and take one step of
+
+$$\mathcal{L} = -\frac{1}{N L} \sum_{g} A_g \sum_{i} \log p_{\theta,i}(y_{g,i} \mid c)$$
+
+   (the given cells contribute 0). The gradient flows through all 4 calls, because $x_1, x_2, x_3$ are differentiable functions of $\theta$.
+
+| Setting | Value |
+|---|---|
+| Steps | 5,000 |
+| Optimizer | AdamW, learning rate 3e-5, no weight decay, gradient norm clipped at 1 |
+| Extra terms | none: no KL penalty, no entropy term, no pretraining loss, no weight averaging |
+| Sudoku-Extreme | same, with its 1,000 training puzzles instead of the rule on blanks |
+| Scoring | the same calls from $x_0 = 0$, with 1 to 64 calls, sampling at $T = 0.1$ |
+
+**As a decision problem, this is a single step.** The state is $(c, z)$, the action is the whole answer $y$, and the reward is $R(y)$. The 4 calls are not decisions: they are inside the policy $\pi_\theta(y \mid z, c)$, and nothing is sampled or rewarded between them. The reward reaches the first 3 calls only through the gradient (backpropagation). The other choice, sampling at every call, makes it a 4-step problem with states $x_k$ and actions $\hat y_k$, where the same final reward is used for every step and no gradient passes between steps. We tried it, and it was no better (A.5).
+
+**On Sudoku there is no noise.** With $x_0 = 0$, a puzzle always gives the same logits, and the only randomness is step 3. Given the puzzle, the cells are independent. The agreement between cells comes from the calls, not from the sampling.
