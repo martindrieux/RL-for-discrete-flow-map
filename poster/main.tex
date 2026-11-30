@@ -12,6 +12,10 @@
 \usepackage[table]{xcolor}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\pgfkeys{/pgf/number format/.cd,assume math mode=true} % numbers in the text font
+\newcommand{\val}{\pgfmathprintnumber[fixed,fixed zerofill,precision=1]{\pgfplotspointmeta}}
 \usepackage[most]{tcolorbox}
 \graphicspath{{figures/}}
 \pagestyle{empty}
@@ -24,6 +28,7 @@
 \definecolor{fm}{HTML}{1F77B4}     % flow map (as in the learning-curve figure)
 \definecolor{op}{HTML}{E8710A}     % one-pass transformer
 \definecolor{ar}{HTML}{6B6B6B}     % left-to-right transformer
+\definecolor{rl1}{HTML}{7B3FA0}    % RL trained with 1 call
 \color{ink}
 
 % ---- type sizes ----
@@ -31,6 +36,8 @@
 \newcommand{\smaller}{\fontsize{25}{31}\selectfont}
 \renewcommand{\tiny}{\fontsize{21}{26}\selectfont}
 \newcommand{\head}{\fontsize{42}{48}\selectfont\bfseries}
+\newcommand{\eqsize}{\fontsize{37}{46}\selectfont}
+\newcommand{\gridfont}{\fontsize{17}{17}\selectfont}
 
 \setlist[itemize]{leftmargin=1.1em,itemsep=0.28em,topsep=0.3em,parsep=0pt,
   label=\textcolor{accent}{\textbullet}}
@@ -68,247 +75,313 @@
 
 \begin{document}
 \body
+\boldmath % all math in bold, to match the weight of the sans text
 
 % ================= header =================
 \begin{tcolorbox}[enhanced,colback=accent,colframe=accent,arc=0pt,boxrule=0pt,
     left=0.6in,right=0.6in,top=0.42in,bottom=0.42in]
   \color{white}
-  \begin{minipage}[c]{0.74\linewidth}
-    {\fontsize{92}{104}\selectfont\bfseries Reinforcement Learning for\\[0.05in] Flow-Map Language Models}
+  \begin{minipage}[c]{0.7\linewidth}
+    {\fontsize{92}{104}\selectfont\bfseries Reinforcement Learning for\\[0.05in] Flow-Map Language Models\par}
+    \vspace{0.22in}
+    {\fontsize{30}{36}\selectfont Carnegie Mellon University \quad$\cdot$\quad 10-703 Deep Reinforcement Learning, Fall 2026}
   \end{minipage}\hfill
-  \begin{minipage}[c]{0.25\linewidth}\raggedleft
-    {\fontsize{40}{50}\selectfont\bfseries Martin Drieux\par Karan Bania\par Soham Dasgupta\par}\vspace{0.2in}
-    {\fontsize{27}{34}\selectfont Carnegie Mellon University\\ 10-703 Deep RL, Fall 2026}
+  \begin{minipage}[c]{0.29\linewidth}\raggedleft
+    {\fontsize{44}{56}\selectfont\bfseries Martin Drieux*\par Karan Bania*\par Soham Dasgupta*\par}
+    \vspace{0.15in}
+    {\fontsize{27}{34}\selectfont *equal contribution}
   \end{minipage}
 \end{tcolorbox}
 \vspace{0.35in}
 
 % ================= column 1 =================
+% All numbers below are from RESULTS.md (repo root); section numbers are given in comments.
 \begin{minipage}[t][\colh][t]{\colw}\vspace{0pt}
-  \begin{callout}
-    {\fontsize{36}{45}\selectfont\bfseries Can RL with a checkable reward improve a language model
-    that has no token-by-token likelihood?}\\[0.2in]
-    On $9\times 9$ Sudoku, RL raises a 7.5M-parameter flow map from
-    \textbf{85.8\,\%} to \textbf{95.0\,\%} of unseen puzzles solved.
-    The same RL does not help transformers of the same size.
-  \end{callout}
-  \vfill
-
   \blk{Flow-map language models}
-  \begin{itemize}
-    \item A flow-map language model [2] writes all $L$ tokens of an answer \textbf{at once},
-      in a few parallel network calls.
-    \item It starts from Gaussian noise $z \in \mathbb{R}^{L\times V}$ ($V$: vocabulary size)
-      and moves it toward one-hot token vectors. Every call can revise every position.
-    \item Fast and not sequential, but there is \textbf{no token-by-token likelihood},
-      which standard RL for language models relies on.
-  \end{itemize}
-  \vfill
-
-  \blk{Method: the whole answer is one action}
+  A flow-map language model [2] generates all $L$ tokens \textbf{at once}, in a few parallel
+  network calls.
+  \vspace{0.1in}
   \begin{center}
   \begin{tikzpicture}[
-      font=\smaller, >={Stealth[length=14pt,width=12pt]}, line width=2.4pt,
-      box/.style={draw=#1,fill=#1!10,rounded corners=6pt,minimum height=1.45in,
-                  align=center,inner xsep=0.16in},
-      box/.default=ink]
-    \node[box=muted] (z) {noise\\$z\in\mathbb{R}^{L\times V}$};
-    \node[box=fm,right=0.78in of z,minimum width=2.6in] (net) {\textbf{flow map}\\$K$ network calls};
-    \node[box=fm,right=0.78in of net] (p) {$p_{\theta,i}$\\per position};
-    \node[box=accent,right=0.78in of p] (y) {sample\\answer $y$};
-    \node[box=accent,right=0.78in of y] (r) {checker\\$R(c,y)$};
+      font=\body, >={Stealth[length=16pt,width=14pt]}, line width=2.8pt,
+      box/.style={draw=#1,fill=#1!10,rounded corners=6pt,minimum height=2.1in,
+                  align=center,inner xsep=0.32in},
+      box/.default=fm]
+    \node[box] (z) {noise\\$z\in\mathbb{R}^{L\times V}$};
+    \node[box,right=0.75in of z] (net) {\textbf{flow map}\\$K$ calls};
+    \node[box,right=0.75in of net] (p) {$p_{\theta,i}$ per\\position};
+    \node[box,right=0.75in of p] (y) {sample\\answer $y$};
+    \node[box,right=0.75in of y] (r) {checker\\$R(c,y)$};
     \draw[->] (z) -- (net); \draw[->] (net) -- (p); \draw[->] (p) -- (y); \draw[->] (y) -- (r);
-    \node[above=0.5in of net,font=\smaller] (c) {prompt $c$};
+    \node[above=0.5in of net,font=\body] (c) {prompt $c$};
     \draw[->] (c) -- (net);
-    \draw[->,accent,dashed] (r.south) -- ++(0,-0.6in) -| (net.south)
-      node[pos=0.25,below=0.06in,font=\smaller,text=accent]
-      {REINFORCE gradient, backpropagated through all $K$ calls};
+    \draw[->,accent,dashed] (r.south) -- ++(0,-0.65in) -| (net.south)
+      node[pos=0.25,below=0.08in,font=\body,text=accent]
+      {REINFORCE gradient through all $K$ calls};
   \end{tikzpicture}
   \end{center}
   \vspace{0.1in}
-  \begin{itemize}
-    \item After the last call the model gives a distribution $p_{\theta,i}$ over the
-      vocabulary at each position $i$. We sample every position independently:
-  \end{itemize}
-  \vspace{-0.1in}
-  \[
-    \log \pi_\theta(y \mid z, c) \;=\; \sum_{i=1}^{L} \log p_{\theta,i}(y_i \mid z, c),
-    \qquad
-    \nabla_\theta J \;=\; \mathbb{E}\big[\,R(c,y)\,\nabla_\theta \log \pi_\theta(y \mid z, c)\,\big].
-  \]
-  \begin{itemize}
-    \item \textbf{Reward:} 1 if the answer is entirely correct, 0 otherwise.
-    \item \textbf{Baseline:} 16 sampled answers per prompt; each uses the average reward
-      of the other 15.
-    \item \textbf{Zero noise:} for tasks with one correct answer we start from $z=0$,
-      in training and at test (93\,\% vs.\ 84\,\% from random noise on Sudoku).
-      The only randomness left is the sampling of each position.
-  \end{itemize}
-  \vfill
-
-  \blk{Setup and baselines}
-  \begin{itemize}
-    \item \textbf{Models:} 7.5M parameters (width 256, 6 blocks). Flow maps are
-      pretrained from data with the loss of [2].
-    \item \textbf{RL:} 5,000 steps; the flow map uses 4 network calls per answer.
-    \item \textbf{Evaluation:} prompts never seen in training; the most likely answer must be
-      entirely correct. Flow map: 32 calls from $z=0$.
-    \item {\color{op}\textbf{One-pass transformer:}} the flow map's own network, trained to
-      output the answer in a single call. It isolates the effect of flow-map training.
-    \item {\color{ar}\textbf{Left-to-right transformer:}} greedy decoding and beam search
-      with 8 beams.
-  \end{itemize}
-\end{minipage}\hfill
-% ================= column 2 =================
-\begin{minipage}[t][\colh][t]{\colw}\vspace{0pt}
-  \blk{Sudoku: one correct answer}
-  Fill a $9\times 9$ grid with a unique solution and 22--51 given digits. The given digits are
-  fixed and the puzzle is also an input, as in [1]. Test: 2,000 puzzles from solution grids
-  never seen in training.
-
-  \vspace{0.3in}
-  \begin{minipage}[t]{0.32\linewidth}
-    \stat{fm}{Flow map}{85.8}{95.0}{RL helps: +9.2 points}
-  \end{minipage}\hfill
-  \begin{minipage}[t]{0.32\linewidth}
-    \stat{op}{One-pass transformer}{60.5}{59.1}{same network, no gain}
-  \end{minipage}\hfill
-  \begin{minipage}[t]{0.32\linewidth}
-    \stat{ar}{Left-to-right, 8 beams}{52.8}{40.0}{gets worse}
-  \end{minipage}
-
-  \vspace{0.3in}
+  We sample every position independently, and backpropagate the REINFORCE gradient through
+  all $K$ calls:
   \begin{center}
-  \smaller
-  \renewcommand{\arraystretch}{1.25}
-  \begin{tabular}{@{}l c c c c@{}}
-    \toprule
-    \textbf{Test puzzles solved (\%)} & Size & Before RL & After RL & Extra pretraining \\
-    \midrule
-    {\color{fm}\textbf{Flow map}} & 7.5M & 85.8 & \textbf{95.0} & 88.2 \\
-    {\color{op}\textbf{One-pass transformer}} & 7.5M & 60.5 & 59.1 & -- \\
-    {\color{ar}\textbf{Left-to-right}}, greedy / 8 beams & 7.5M & 38.4 / 52.8 & 34.6 / 40.0 & -- \\
-    {\color{fm}\textbf{Flow map}} & 22M & 95.5 & \textbf{97.8} & 96.0 \\
-    \bottomrule
-  \end{tabular}\\[0.12in]
-  \parbox{0.97\linewidth}{\tiny\color{muted} 7.5M models share one pretraining budget (50k steps);
-    22M flow map: 100k steps. Averages over 2--3 seeds (1 seed for left-to-right).
-    Extra pretraining: 5,000 more pretraining steps on the same puzzles.}
+    {\eqsize
+    $\displaystyle \log \pi_\theta(y \mid z, c) \;=\; \sum_{i=1}^{L} \log p_{\theta,i}(y_i \mid z, c)$\\[0.3in]
+    $\displaystyle \nabla_\theta J \;=\; \mathbb{E}\Big[\,\big(R(c,y) - b\big)\,\nabla_\theta \log \pi_\theta(y \mid z, c)\,\Big]$\\[0.6in]}
+    \textbf{Reward} $R = \mathbf{1}[\,y \text{ is right}\,]$
+    \hspace{0.35in}
+    \textbf{Baseline} $b$: mean reward of the other 15 answers
   \end{center}
+  \par\vspace{0.8in}
 
-  \vspace{0.15in}
+  % RESULTS.md A.7
+  \blk{Related work}
   \begin{center}
-    \includegraphics[trim=160 538 150 80,clip,width=0.86\linewidth]{midway_page3.pdf}\\[0.05in]
-    \parbox{0.9\linewidth}{\centering\tiny\color{muted} Held-out puzzles solved during RL
-      (1,000 puzzles, 7.5M models, same pretraining). Shading: range over seeds.}
-  \end{center}
-
-  \begin{itemize}
-    \item \textbf{RL beats extra pretraining.} +9 points at 7.5M. At 22M it halves the
-      remaining errors (95.5 $\rightarrow$ 97.8\,\%); extra pretraining reaches only 96.0\,\%.
-    \item \textbf{The same RL does not help the baselines.} The one-pass transformer stays
-      near 60\,\% at every learning rate from $10^{-5}$ to $3\cdot 10^{-4}$, although about
-      19\,\% of its sampled answers are correct.
-    \item \textbf{Decoding matters.} Beam search adds 14 points to the left-to-right
-      transformer: compare models with the same decoding, or each with its best.
-  \end{itemize}
-  \vfill
-
-  \blk{Countdown: several correct answers}
-  Combine four numbers (1--99) with $+,-,\times,\div$, each used exactly once, to reach a
-  target up to 999. \ {\color{muted}Example: 2, 5, 10, 25 $\rightarrow$ 105:\ \ $(25-10)\times(5+2)$.}
-
-  \vspace{0.25in}
-  \begin{center}
-  \smaller
-  \renewcommand{\arraystretch}{1.25}
-  \begin{tabular}{@{}l c c@{}}
+  \renewcommand{\arraystretch}{1.45}
+  \begin{tabular}{@{}l @{\hspace{1.1in}} l@{}}
     \toprule
-     & RL gain (from 19\,\%) & Distinct correct answers per question \\
+    \textbf{RL on flow models} & \textbf{Difference from ours} \\
     \midrule
-    {\color{fm}\textbf{Flow map}} & +10 points & \textbf{4.4--4.5 (kept)} \\
-    {\color{ar}\textbf{Left-to-right transformer}} & +12 points & 4.6 $\rightarrow$ 1.6 (collapses) \\
+    Flow-Map GRPO & images, continuous outputs \\
+    MeanFlowAdvantage & continuous outputs, no token probabilities \\
+    CFRL & Sudoku, but not a flow map \\
+    Distribution matching & same gradient, distillation reward, one call \\
     \bottomrule
   \end{tabular}
   \end{center}
   \vspace{0.1in}
+  \textbf{Ours:} task reward + flow map over one-hot tokens + gradient through all $K$ calls.
+  \par\vspace{0.8in}
+
+  \blk{Setup}
+  {\fontsize{33}{43}\selectfont
   \begin{itemize}
-    \item RL gains are similar, but \textbf{only the flow map keeps a variety of correct answers}.
-  \end{itemize}
-\end{minipage}\hfill
-% ================= column 3 =================
-% Blocks with a \placeholder are the experiments listed under "Updated Plan and Next Steps"
-% in the midway report. Heights are reserved so the layout does not move when they land.
-\begin{minipage}[t][\colh][t]{\colw}\vspace{0pt}
-  % PENDING (midway plan, "this week"): flow map pretrained 200k steps, 3 seeds, then RL;
-  % test accuracy with the checkpoint chosen on validation.
-  \blk{Sudoku-Extreme: a published benchmark}
-  Hard puzzles [3]. As in [1]: 1,000 training puzzles per seed, 1,000 validation and
-  1,000 test puzzles.
-
-  \vspace{0.2in}
-  \begin{minipage}[c]{0.47\linewidth}
-    \smaller
-    \renewcommand{\arraystretch}{1.25}
-    \begin{tabular}{@{}l r@{}}
-      \toprule
-      \textbf{Test solved (\%)} & \\
-      \midrule
-      Flow-map language model [1] & 1.0 \\
-      Plain flow model [1] & 13.1 \\
-      TRM [1] & 84.1 \\
-      Flow reasoning model [1] & 99.5 \\
-      \midrule
-      {\color{fm}\textbf{Ours}}, before RL & -- \\ % TODO
-      {\color{fm}\textbf{Ours}}, after RL & -- \\  % TODO
-      \bottomrule
-    \end{tabular}
-  \end{minipage}\hfill
-  \begin{minipage}[c]{0.5\linewidth}
-    \placeholder{4.6in}{Sudoku-Extreme: held-out puzzles solved during RL (3 seeds)}
-  \end{minipage}
-  \vfill
-
-  % PENDING (midway plan, "next week"): flow-map RL with a single network call, to separate
-  % the effect of flow-map training from that of several calls.
-  \blk{Ablation: RL with a single network call}
-  Is the gain from flow-map training, or from refining the answer over several calls?
-
-  \vspace{0.15in}
-  \placeholder{3.3in}{1 call vs.\ 4 calls: Sudoku solved before / after RL}
-  \vfill
-
-  % PENDING (midway plan, "next week"): more seeds, and a learning-rate check for the
-  % left-to-right transformer. If this becomes extra rows in the Sudoku table in column 2,
-  % delete this block.
-  \blk{Robustness: seeds and learning rate}
-  \placeholder{2.5in}{Left-to-right transformer after RL vs.\ learning rate; seed ranges}
-  \vfill
-
-  % PENDING, only if needed (midway "risk"): reward per correct cell on Sudoku-Extreme,
-  % if the all-or-nothing reward gives too little signal. Delete if not run.
-  \blk{Reward per correct cell}
-  \placeholder{2.1in}{All-or-nothing vs.\ per-cell reward on Sudoku-Extreme}
-  \vfill
-
-  \begin{callout}
-    {\head\color{accent}Takeaways}\par\vspace{0.05in}
-    \begin{itemize}
-      \item RL works for flow-map language models \textbf{without a sequence likelihood}:
-        sample each position from the final distribution, backpropagate through all calls.
-      \item On Sudoku, RL improves the flow map \textbf{far more than extra pretraining};
-        the same RL does not improve transformers of the same size.
-      \item On Countdown, gains are similar, but \textbf{only the flow map keeps a variety}
-        of correct answers.
-    \end{itemize}
-  \end{callout}
+    \item \textbf{Model:} 7.5M parameters.
+    \item \textbf{Pretraining loss} [2]: denoise the answer at every noise level, and make
+      one big jump match two small jumps.
+    \item \textbf{RL:} 5,000 steps, 16 puzzles $\times$ 16 answers per step, 4 calls.
+    \item \textbf{Zero noise:} the flow map always starts from $z = 0$.
+    \item \textbf{Scoring:} puzzles never seen in training; 32 calls from $z=0$.
+    \item \textbf{Equal compute} across RL and more pretraining.
+    \item {\color{op}\textbf{One-call transformer:}} same network + BERT-like training [4].
+    \item {\color{ar}\textbf{Left-to-right transformer:}} best of 8 beams.
+  \end{itemize}\par}
   \vfill
 
   {\tiny\color{muted}
   [1] Helbling et al. Flow reasoning models: turning flows into efficient recurrent reasoners. arXiv:2606.29150, 2026.\par
   [2] Lee et al. Flow map language models: one-step language modeling via continuous denoising. arXiv:2602.16813, 2026.\par
-  [3] Wang et al. Hierarchical reasoning model. arXiv:2506.21734, 2025.\\[0.08in]
-  Code: github.com/martindrieux/RL-for-discrete-flow-map}
+  [3] Wang et al. Hierarchical reasoning model. arXiv:2506.21734, 2025.\par
+  [4] Devlin et al. BERT: pre-training of deep bidirectional transformers for language understanding. NAACL, 2019.\\[0.08in]
+  Code and full results: github.com/martindrieux/RL-for-discrete-flow-map}
+\end{minipage}\hfill
+% ================= column 2 =================
+\begin{minipage}[t][\colh][t]{\colw}\vspace{0pt}
+  % Real model output, see the header of figures/sudoku_calls.tex
+  \blk{Example}
+  \begin{center}
+    \input{figures/sudoku_calls.tex}
+  \end{center}
+  \vfill
+
+
+  % RESULTS.md 2.2
+  \blk{RL > more pretraining}
+  \begin{minipage}[t]{0.485\linewidth}
+    \stat{fm}{Sudoku}{85.8}{95.0}{more pretraining, equal compute: 89.4\,\%}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.485\linewidth}
+    \stat{fm}{Hard Sudoku (50+ blanks)}{54.2}{82.1}{more pretraining, equal compute: 63.6\,\%}
+  \end{minipage}
+
+  \vspace{0.2in}
+  \begin{center}
+  \begin{tikzpicture}
+    \begin{axis}[
+        ybar, width=0.93\linewidth, height=5.2in,
+        bar width=1.05in, xmin=0.45, xmax=2.55,
+        xtick={1,2},
+        xticklabels={{Sudoku},{Hard Sudoku (50+ blanks)}},
+        ymin=0, ymax=112, ytick={0,25,50,75,100}, yticklabels={0,25,50,75,100},
+        ylabel={Solved (\%)},
+        every tick label/.append style={font=\smaller}, label style={font=\smaller},
+        axis lines=left, axis line style={line width=1.5pt,draw=muted},
+        tick style={draw=none}, ymajorgrids, grid style={line width=1pt,draw=black!10},
+        nodes near coords={\val}, nodes near coords style={font=\smaller,text=ink},
+        legend style={font=\smaller,draw=none,fill=none,at={(0.5,1.03)},anchor=south,
+                      legend columns=4,column sep=0.12in},
+        legend image code/.code={\fill[#1,draw=none] (0in,-0.12in) rectangle (0.35in,0.2in);},
+      ]
+      \addplot[fill=black!18,draw=none] coordinates {(1,85.8) (2,54.2)};
+      \addplot[fill=black!40,draw=none] coordinates {(1,89.4) (2,63.6)};
+      \addplot[fill=black!62,draw=none] coordinates {(1,90.9) (2,68.4)};
+      \addplot[fill=fm,draw=none] coordinates {(1,95.0) (2,82.1)};
+      \legend{Start,More pretraining,More pretraining 2.5x,RL (3 seeds)}
+    \end{axis}
+  \end{tikzpicture}
+  \end{center}
+  \vfill
+
+  % RESULTS.md 2.2 and A.3
+  \blk{Sudoku-Extreme}
+  \begin{center}
+  \begin{tikzpicture}
+    \begin{axis}[
+        xbar, width=0.72\linewidth, height=5.3in,
+        bar width=0.42in, bar shift=0pt,
+        ymin=0.4, ymax=7.6,
+        ytick={1,2,3,4,5,6,7},
+        yticklabels={{Flow reasoning model [1]},{TRM [1]},{Plain flow model [1]},{Flow-map LM [1]},{RL (3 seeds)},{More pretraining},{Start}},
+        xmin=0, xmax=112, xtick={0,25,50,75,100}, xticklabels={0,25,50,75,100},
+        xlabel={Test puzzles solved (\%)},
+        every tick label/.append style={font=\smaller}, label style={font=\smaller},
+        axis lines=left, axis line style={line width=1.5pt,draw=muted},
+        tick style={draw=none}, xmajorgrids, grid style={line width=1pt,draw=black!10},
+        nodes near coords={\val}, nodes near coords style={font=\smaller},
+      ]
+      \addplot[fill=black!18,draw=none,text=ink] coordinates {(23.3,7)};
+      \addplot[fill=black!40,draw=none,text=ink] coordinates {(22.7,6)};
+      \addplot[fill=fm,draw=none,text=ink] coordinates {(29.6,5)};
+      \addplot[fill=accent!22,draw=none,text=muted] coordinates
+        {(1.0,4) (13.1,3) (84.1,2) (99.5,1)};
+    \end{axis}
+  \end{tikzpicture}
+  \end{center}
+  \vfill
+
+  % RESULTS.md 2.3
+  \blk{RL works from a correctness check alone}
+  Pretrain on easy puzzles only (at most 44 blanks). Then RL on harder puzzles, where the
+  reward only checks the answer. \textbf{No solution is used.}
+
+  \vspace{0.2in}
+  \begin{center}
+  \smaller
+  \renewcommand{\arraystretch}{1.5}
+  \begin{tabular}{@{}l @{\hspace{0.5in}} c @{\hspace{0.4in}} c@{}}
+    \toprule
+    \textbf{Sudoku, solved (\%)} & All puzzles & 50+ blanks \\
+    \midrule
+    Start (easy puzzles only) & 73.4 & 21.7 \\
+    More pretraining on easy puzzles, 2.5x & 76.7 & 28.7 \\
+    {\color{fm}\textbf{RL}}, no hard solutions & \textbf{87.2} & \textbf{56.6} \\
+    \midrule
+    {\color{muted}Reference: pretrained on all puzzles with solutions} & {\color{muted}89.4} & {\color{muted}63.6} \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+\end{minipage}\hfill
+% ================= column 3 =================
+\begin{minipage}[t][\colh][t]{\colw}\vspace{0pt}
+  % RESULTS.md 2.7 (table "by number of calls used for scoring")
+  \blk{How many calls?}
+  \begin{center}
+  \begin{tikzpicture}
+    \begin{axis}[
+        width=0.94\linewidth, height=6.9in,
+        xmode=log, log basis x=2,
+        xmin=0.9, xmax=72, ymin=45, ymax=100,
+        xtick={1,2,4,8,16,32,64}, xticklabels={1,2,4,8,16,32,64},
+        ytick={50,60,70,80,90,100},
+        xlabel={Calls used for scoring}, ylabel={Sudoku puzzles solved (\%)},
+        yticklabels={50,60,70,80,90,100},
+        every tick label/.append style={font=\smaller},
+        label style={font=\smaller},
+        legend pos=south east, legend cell align=left,
+        legend style={font=\smaller,draw=none,fill=none,row sep=0.04in,xshift=-0.2in,yshift=0.15in},
+        legend image post style={scale=1.6},
+        axis lines=left, axis line style={line width=1.5pt,draw=muted},
+        tick style={line width=1.5pt,draw=muted},
+        ymajorgrids, grid style={line width=1pt,draw=black!10},
+        clip=false,
+        every axis plot/.append style={line width=4.5pt,mark=*,mark size=7pt},
+      ]
+      \addplot[fm] coordinates {(1,51.9)(2,77.0)(4,92.2)(8,94.4)(16,94.8)(32,95.0)(64,95.1)};
+      \addlegendentry{RL with 4 calls}
+      \addplot[ink,dashed,mark options={solid}] coordinates {(1,53.6)(2,77.3)(4,85.1)(8,88.0)(16,89.1)(32,89.4)(64,89.8)};
+      \addlegendentry{More pretraining}
+      \addplot[rl1] coordinates {(1,57.8)(2,76.7)(4,82.4)(8,84.3)(16,85.0)(32,85.9)(64,86.2)};
+      \addlegendentry{RL with 1 call}
+      \addplot[ar,dotted,mark options={solid}] coordinates {(1,48.4)(2,75.2)(4,82.6)(8,84.9)(16,85.5)(32,85.8)(64,86.0)};
+      \addlegendentry{Start (no RL)}
+    \end{axis}
+  \end{tikzpicture}\\[0.1in]
+  {\smaller\color{muted} More pretraining gets the same compute as RL with 4 calls.}
+  \end{center}
+  \vfill
+
+  % RESULTS.md 2.4 and A.6
+  \blk{vs.\ baselines}
+  \begin{center}
+  \renewcommand{\arraystretch}{1.3}
+  \begin{tabular}{@{}l @{\hspace{0.6in}} c @{\hspace{0.5in}} c@{}}
+    \toprule
+    \textbf{Sudoku, solved (\%)} & Start & After RL \\
+    \midrule
+    {\color{fm}\textbf{Flow map}}, 4 calls in training & 85.8 & \textbf{95.0} \\
+    {\color{fm}\textbf{Flow map}}, 1 call & 48.4 & \textbf{57.8} \\
+    {\color{op}\textbf{One-call transformer}} & 60.5 & 61.3* \\
+    {\color{ar}\textbf{Left-to-right}}, 8 beams & 52.8 & 44.9* \\
+    \bottomrule
+  \end{tabular}\\[0.1in]
+  {\smaller\color{muted} *best learning rate}
+  \end{center}
+  \vspace{0.05in}
+  \begin{itemize}
+    \item The transformers start much lower on hard puzzles (5\,\% and 3\,\% vs.\ 54\,\%).
+    \item The flow map wins by using several calls: each call revises the whole grid.
+    \item With 1 call it trails the one-call transformer, trained for exactly that jump.
+  \end{itemize}
+  \vfill
+
+  % RESULTS.md 2.5
+  \blk{Countdown: several right answers}
+  {\smaller Reach a target from four numbers.
+  {\color{muted}Example: 2, 5, 10, 25 $\rightarrow$ 105:\ \ $(25-10)\times(5+2)$.}\par}
+
+  \vspace{0.15in}
+  \begin{center}
+  {\smaller {\color{fm}\rule{0.3in}{0.3in}}\ Flow map \hspace{0.6in}
+   {\color{ar}\rule{0.3in}{0.3in}}\ Left-to-right transformer}\\[0.15in]
+  % One chart per side, two groups. The two groups have different units, so the distinct-answer
+  % bars are drawn at 7x height (third argument of each \cdbar); the printed labels are the true values.
+  \pgfplotsset{cd/.style={
+        ybar, width=0.44\linewidth, height=4.0in, bar width=0.85in,
+        xmin=0.4, xmax=2.6, xtick={1,2}, xticklabels={Solved (\%),Distinct answers},
+        every tick label/.append style={font=\smaller},
+        ymin=0, ymax=40, axis y line=none, axis x line=bottom,
+        axis line style={line width=1.5pt,draw=muted,-}, tick style={draw=none},
+        point meta=explicit symbolic,
+        nodes near coords, nodes near coords style={font=\smaller,text=ink}}}
+  \begin{tikzpicture}[baseline=(current bounding box.center)]
+    \begin{axis}[cd]
+      \addplot[fill=fm,draw=none] coordinates {(1,21.6)[21.6] (2,30.8)[4.4]};
+      \addplot[fill=ar,draw=none] coordinates {(1,19.0)[19.0] (2,32.2)[4.6]};
+    \end{axis}
+  \end{tikzpicture}%
+  \hfill
+  \begin{tikzpicture}[baseline=(current bounding box.center)]
+    \draw[->,accent,line width=6pt,>={Stealth[length=24pt,width=24pt]}] (0,0) -- (1.3in,0)
+      node[midway,above=0.1in,font=\head,text=accent] {RL};
+  \end{tikzpicture}%
+  \hfill
+  \begin{tikzpicture}[baseline=(current bounding box.center)]
+    \begin{axis}[cd]
+      \addplot[fill=fm,draw=none] coordinates {(1,31.5)[31.5] (2,32.2)[4.6]};
+      \addplot[fill=ar,draw=none] coordinates {(1,32.5)[32.5] (2,11.2)[1.6]};
+    \end{axis}
+  \end{tikzpicture}
+  \end{center}
+  \vfill
+
+  \begin{callout}
+    {\head\color{accent}Takeaways}\par\vspace{0.05in}
+    \begin{itemize}
+      \item RL works for flow-map language models \textbf{without a sequence likelihood}.
+      \item It \textbf{beats equal-compute pretraining} on Sudoku and Sudoku-Extreme.
+      \item The gain \textbf{holds with several calls} in training.
+      \item On Countdown the flow map \textbf{keeps its variety} of right answers.
+    \end{itemize}
+  \end{callout}
 \end{minipage}
 
 \end{document}
